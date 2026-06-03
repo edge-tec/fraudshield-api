@@ -16,27 +16,30 @@ class IpIntelligenceService
 
     public function analyzeIp(string $ip): array
     {
-        // 1. Gather Real Data from ip-api.com
+        // 1. Gather Real Data from ipinfo.io (HTTPS)
         $apiData = [];
         try {
-            $response = Http::timeout(3)->get("http://ip-api.com/json/{$ip}?fields=status,message,country,countryCode,region,regionName,city,zip,lat,lon,timezone,isp,org,as,proxy,hosting");
-            if ($response->successful() && $response->json('status') === 'success') {
+            $response = Http::timeout(3)->get("https://ipinfo.io/{$ip}/json");
+            if ($response->successful() && !isset($response->json()['bogon'])) {
                 $apiData = $response->json();
             } else {
-                Log::warning("IP-API failed for IP: {$ip}");
+                Log::warning("IPINFO failed for IP: {$ip}");
             }
         } catch (\Exception $e) {
-            Log::error("IP-API error for IP {$ip}: " . $e->getMessage());
+            Log::error("IPINFO error for IP {$ip}: " . $e->getMessage());
         }
 
         // 2. Resolve Geolocation deterministically through the GeoLockService
         $geoResult = $this->geoLockService->resolveAndLockGeolocation($ip, $apiData);
 
-        // 3. Generate IP threat signals using real flags
-        $vpnProb = ($apiData['proxy'] ?? false) ? 0.95 : 0.05;
-        $proxyProb = ($apiData['proxy'] ?? false) ? 0.90 : 0.02;
-        $torProb = 0.01; // Tor requires a specialized list, default to low
-        $dcProb = ($apiData['hosting'] ?? false) ? 0.95 : 0.05;
+        // 3. Generate IP threat signals
+        $org = $apiData['org'] ?? '';
+        $isDatacenter = preg_match('/(AWS|Google|Azure|DigitalOcean|Hetzner|Linode|OVH|Choopa)/i', $org);
+        
+        $vpnProb = $isDatacenter ? 0.85 : 0.05;
+        $proxyProb = $isDatacenter ? 0.75 : 0.02;
+        $torProb = 0.01;
+        $dcProb = $isDatacenter ? 0.95 : 0.05;
 
         return [
             'ip' => $ip,

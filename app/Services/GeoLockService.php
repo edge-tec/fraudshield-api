@@ -28,11 +28,20 @@ class GeoLockService
 
         // If no lock exists, use the real API data and lock it
         $country = $apiData['country'] ?? 'Unknown';
-        $region = $apiData['regionName'] ?? 'Unknown';
+        $region = $apiData['region'] ?? 'Unknown';
         $city = $apiData['city'] ?? 'Unknown';
-        $detectedAsn = $apiData['as'] ?? 'Unknown';
-        $detectedIsp = $apiData['isp'] ?? 'Unknown';
-        $source = 'IP-API.COM';
+        
+        $org = $apiData['org'] ?? 'Unknown';
+        $detectedAsn = 'Unknown';
+        $detectedIsp = 'Unknown';
+        
+        if ($org !== 'Unknown') {
+            $parts = explode(' ', $org, 2);
+            $detectedAsn = $parts[0] ?? 'Unknown';
+            $detectedIsp = $parts[1] ?? $org;
+        }
+
+        $source = 'IPINFO.IO';
         $confidence = 0.99;
 
         // Step 2: LOCK GEO RESULT IN DATABASE
