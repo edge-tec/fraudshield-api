@@ -108,7 +108,7 @@
                     this.result = null;
                     
                     try {
-                        const response = await fetch(`/api/ip/${this.ip}`);
+                        const response = await fetch(`/api/investigate/${this.ip}`);
                         if (!response.ok) throw new Error('API request failed');
                         this.result = await response.json();
                     } catch (e) {

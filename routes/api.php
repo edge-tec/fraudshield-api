@@ -9,4 +9,4 @@ Route::get('/user', function (Request $request) {
     return $request->user();
 })->middleware('auth:sanctum');
 
-Route::get('/ip/{ip}', [FraudAnalysisController::class, 'analyzeIp']);
+Route::get('/investigate/{ip}', [FraudAnalysisController::class, 'analyzeIp']);
