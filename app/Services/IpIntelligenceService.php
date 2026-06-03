@@ -2,6 +2,9 @@
 
 namespace App\Services;
 
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+
 class IpIntelligenceService
 {
     private GeoLockService $geoLockService;
@@ -13,24 +16,27 @@ class IpIntelligenceService
 
     public function analyzeIp(string $ip): array
     {
-        // 1. Gather baseline ASN and ISP (Mocking external API call)
-        $hash = crc32($ip);
-        
-        $asnList = ['AS14618', 'AS16509', 'AS13335', 'AS16276', 'AS24940', 'AS9999'];
-        $ispList = ['Amazon AWS', 'DigitalOcean', 'Cloudflare', 'OVH SAS', 'Hetzner', 'Comcast'];
-        
-        $detectedAsn = $asnList[$hash % count($asnList)];
-        $detectedIsp = $ispList[$hash % count($ispList)];
+        // 1. Gather Real Data from ip-api.com
+        $apiData = [];
+        try {
+            $response = Http::timeout(3)->get("http://ip-api.com/json/{$ip}?fields=status,message,country,countryCode,region,regionName,city,zip,lat,lon,timezone,isp,org,as,proxy,hosting");
+            if ($response->successful() && $response->json('status') === 'success') {
+                $apiData = $response->json();
+            } else {
+                Log::warning("IP-API failed for IP: {$ip}");
+            }
+        } catch (\Exception $e) {
+            Log::error("IP-API error for IP {$ip}: " . $e->getMessage());
+        }
 
         // 2. Resolve Geolocation deterministically through the GeoLockService
-        $geoResult = $this->geoLockService->resolveAndLockGeolocation($ip, $detectedAsn, $detectedIsp);
+        $geoResult = $this->geoLockService->resolveAndLockGeolocation($ip, $apiData);
 
-        // 3. Generate IP threat signals
-        srand($hash); // Deterministic randomness for this IP
-        $vpnProb = rand(0, 100) / 100;
-        $proxyProb = rand(0, 100) / 100;
-        $torProb = rand(0, 20) / 100; // Tor is rarer
-        $dcProb = in_array($detectedAsn, ['AS14618', 'AS16509', 'AS13335']) ? 0.95 : rand(0, 50) / 100;
+        // 3. Generate IP threat signals using real flags
+        $vpnProb = ($apiData['proxy'] ?? false) ? 0.95 : 0.05;
+        $proxyProb = ($apiData['proxy'] ?? false) ? 0.90 : 0.02;
+        $torProb = 0.01; // Tor requires a specialized list, default to low
+        $dcProb = ($apiData['hosting'] ?? false) ? 0.95 : 0.05;
 
         return [
             'ip' => $ip,
